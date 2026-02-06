@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Timecode Free Run</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        @font-face {
+            font-family: 'SevenSegment';
+            src: url('https://cdn.jsdelivr.net/gh/keshikan/DSEG@master/fonts/DSEG7-Classic/DSEG7Classic-Bold.woff') format('woff');
+            font-weight: bold;
+            font-style: normal;
+        }
+
+        body {
+            background: #000;
+            color: #ff0000;
+            font-family: 'SevenSegment', monospace;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        #timecode {
+            font-size: 18vw;
+            font-weight: bold;
+            text-align: center;
+            letter-spacing: 0.15em;
+            line-height: 1;
+            font-variant-numeric: tabular-nums;
+        }
+
+        #label {
+            position: absolute;
+            top: 5vh;
+            font-size: 4vw;
+            opacity: 0.6;
+            letter-spacing: 0.2em;
+            font-family: monospace;
+        }
+
+        #fpsSelector {
+            position: absolute;
+            bottom: 3vh;
+            background: transparent;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            color: rgba(255, 255, 255, 0.6);
+            font-family: 'SevenSegment', monospace;
+            font-size: 3vw;
+            padding: 1vh 2vw;
+            border-radius: 5px;
+            cursor: pointer;
+            opacity: 0.5;
+            outline: none;
+        }
+
+        #fpsSelector:active {
+            opacity: 0.8;
+            border-color: rgba(255, 255, 255, 0.6);
+        }
+
+        #fpsSelector option {
+            background: #000;
+            color: #fff;
+            font-family: monospace;
+        }
+
+        @media (orientation: landscape) {
+            #timecode {
+                font-size: 12vw;
+            }
+            #label {
+                font-size: 3vw;
+            }
+            #fpsSelector {
+                font-size: 2vw;
+                padding: 0.5vh 1.5vw;
+                bottom: 2vh;
+                opacity: 0.3;
+            }
+        }
+
+        /* Stile per iPhone con notch */
+        @supports (padding-top: env(safe-area-inset-top)) {
+            #label {
+                top: calc(5vh + env(safe-area-inset-top));
+            }
+        }
+
+        /* Nascondi qualsiasi messaggio di console o debug */
+        .console, 
+        #console, 
+        [class*="console"],
+        [id*="console"],
+        [class*="debug"],
+        [id*="debug"],
+        [class*="message"],
+        footer,
+        .footer {
+            display: none !important;
+            visibility: hidden !important;
+        }
+    </style>
+</head>
+<body>
+    <div id="label">FREE RUN TC 25fps</div>
+    <div id="timecode">00:00:00:00</div>
+    <select id="fpsSelector">
+        <option value="23.976">23.976 fps (Film)</option>
+        <option value="24">24 fps (Cinema)</option>
+        <option value="25" selected>25 fps (PAL)</option>
+        <option value="29.97">29.97 fps (NTSC)</option>
+        <option value="30">30 fps (NTSC)</option>
+        <option value="50">50 fps (PAL HD)</option>
+        <option value="59.94">59.94 fps (NTSC HD)</option>
+        <option value="60">60 fps (HD)</option>
+    </select>
+
+    <script>
+        const timecodeDisplay = document.getElementById('timecode');
+        const fpsSelector = document.getElementById('fpsSelector');
+        const label = document.getElementById('label');
+        let fps = 25;
+        let frameInterval = 1000 / fps;
+        let lastFrameTime = Date.now();
+
+        // Gestione cambio frame rate
+        fpsSelector.addEventListener('change', (e) => {
+            fps = parseFloat(e.target.value);
+            frameInterval = 1000 / fps;
+            label.textContent = `FREE RUN TC ${fps}fps`;
+        });
+
+        function updateTimecode() {
+            const now = Date.now();
+            const elapsed = now - lastFrameTime;
+
+            if (elapsed >= frameInterval) {
+                lastFrameTime = now - (elapsed % frameInterval);
+                
+                // Ottieni l'ora corrente
+                const date = new Date();
+                const hours = String(date.getHours()).padStart(2, '0');
+                const minutes = String(date.getMinutes()).padStart(2, '0');
+                const seconds = String(date.getSeconds()).padStart(2, '0');
+                
+                // Calcola i frame basandosi sui millisecondi
+                const milliseconds = date.getMilliseconds();
+                const frames = String(Math.floor((milliseconds / 1000) * fps)).padStart(2, '0');
+                
+                // Formato SMPTE: HH:MM:SS:FF
+                timecodeDisplay.textContent = `${hours}:${minutes}:${seconds}:${frames}`;
+            }
+
+            requestAnimationFrame(updateTimecode);
+        }
+
+        // Previeni lo standby dello schermo
+        if ('wakeLock' in navigator) {
+            let wakeLock = null;
+            
+            const requestWakeLock = async () => {
+                try {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                } catch (err) {
+                    // Wake lock non disponibile
+                }
+            };
+
+            requestWakeLock();
+
+            // Ri-acquisisci il wake lock quando la pagina diventa visibile
+            document.addEventListener('visibilitychange', async () => {
+                if (document.visibilityState === 'visible') {
+                    await requestWakeLock();
+                }
+            });
+        }
+
+        // Avvia l'aggiornamento
+        updateTimecode();
+
+        // Gestione fullscreen su iOS
+        document.body.addEventListener('click', () => {
+            if (document.documentElement.requestFullscreen) {
+                document.documentElement.requestFullscreen();
+            } else if (document.documentElement.webkitRequestFullscreen) {
+                document.documentElement.webkitRequestFullscreen();
+            }
+        });
+    </script>
+</body>
+</html>
